@@ -26,6 +26,8 @@ The application accepts image and video uploads, performs local computer-vision 
 - Video support for MP4, MOV, and AVI uploads
 - Even sampling of up to 10 frames from a video
 - Frame-level brightness, contrast, sharpness, and issue reporting
+- Advanced sampled-frame metrics for clipping, edge detail, noise, color cast, motion, flicker, and quality range
+- Overall average quality, brightness, contrast, sharpness, motion, and temporal consistency indicators
 - CSV download for photo and video reports
 
 ## Technology stack

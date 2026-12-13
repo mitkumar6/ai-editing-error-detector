@@ -129,6 +129,8 @@ for text in [
     "RGB intensity histogram visualization",
     "Even sampling of up to 10 video frames",
     "Frame-level result table and CSV export",
+    "Advanced sampled-frame motion and temporal consistency metrics",
+    "Average quality, brightness flicker, and quality-range summaries",
 ]:
     story.append(bullet(text))
 
@@ -186,7 +188,9 @@ story.extend([
     paragraph(
         "The video is copied to a temporary file and opened with cv2.VideoCapture. The application "
         "samples at most 10 evenly spaced frame positions, converts them to RGB, and reuses the "
-        "basic image analysis helper. Frame data is displayed in a table and exported to CSV."
+        "advanced photo analysis helper. Frame data includes brightness, contrast, sharpness, "
+        "clipping, edge detail, noise, color cast, quality, and motion. The report also summarizes "
+        "average quality, brightness flicker, average motion, and quality range."
     ),
     heading("9. Limitations"),
 ])

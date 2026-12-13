@@ -50,7 +50,9 @@ Click Download Photo Report.
 
 Open Video Analysis and upload a supported MP4, MOV, or AVI file.
 
-"For video, the application reads the file temporarily, determines the total frames and FPS, and evenly samples up to 10 frames. Each frame is measured using the same brightness, contrast, sharpness, and basic issue logic used for individual frame checks."
+"For video, the application reads the file temporarily, determines the total frames and FPS, and evenly samples up to 10 frames. Each frame is measured using the advanced photo diagnostics for brightness, contrast, sharpness, clipping, edge detail, noise, and color cast.
+
+It also compares consecutive sampled frames for motion and summarizes brightness flicker, average quality, quality range, average motion, and findings across the full sample."
 
 Click Analyze Video.
 

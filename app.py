@@ -211,6 +211,77 @@ def analyze_photo_advanced(image):
     }
 
 
+def analyze_video_frames(cap, frame_count, fps, sample_indices):
+    """Analyze evenly sampled frames and summarize temporal visual stability."""
+    results = []
+    previous_gray = None
+    motion_scores = []
+
+    for frame_index in sample_indices:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(frame_index))
+        ret, frame = cap.read()
+        if not ret:
+            continue
+
+        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        frame_image = Image.fromarray(rgb_frame)
+        advanced = analyze_photo_advanced(frame_image)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+        motion_score = 0.0
+        if previous_gray is not None:
+            resized_gray = cv2.resize(gray, (previous_gray.shape[1], previous_gray.shape[0]))
+            motion_score = float(np.mean(cv2.absdiff(previous_gray, resized_gray)))
+            motion_scores.append(motion_score)
+        previous_gray = gray
+
+        issue_titles = [title for title, _ in advanced["issues"]]
+        results.append({
+            "Frame": int(frame_index),
+            "Time (s)": round(int(frame_index) / fps, 2) if fps and fps > 0 else None,
+            "Brightness": round(advanced["brightness"], 2),
+            "Contrast": round(advanced["contrast"], 2),
+            "Sharpness": round(advanced["sharpness"], 2),
+            "Near-black (%)": round(advanced["dark_pixels"], 2),
+            "Near-white (%)": round(advanced["bright_pixels"], 2),
+            "Edge density (%)": round(advanced["edge_density"], 2),
+            "Noise": round(advanced["noise_estimate"], 2),
+            "Color cast": round(advanced["color_cast"], 2),
+            "Motion": round(motion_score, 2),
+            "Quality": advanced["quality_score"],
+            "Findings": ", ".join(issue_titles) if issue_titles else "No warning",
+        })
+
+    if not results:
+        return None
+
+    brightness_values = [row["Brightness"] for row in results]
+    contrast_values = [row["Contrast"] for row in results]
+    sharpness_values = [row["Sharpness"] for row in results]
+    quality_values = [row["Quality"] for row in results]
+
+    duration = frame_count / fps if fps and fps > 0 else None
+    findings = []
+    for row in results:
+        if row["Findings"] != "No warning":
+            for finding in row["Findings"].split(", "):
+                if finding not in findings:
+                    findings.append(finding)
+
+    return {
+        "rows": results,
+        "duration": duration,
+        "avg_brightness": float(np.mean(brightness_values)),
+        "avg_contrast": float(np.mean(contrast_values)),
+        "avg_sharpness": float(np.mean(sharpness_values)),
+        "avg_quality": int(round(np.mean(quality_values))),
+        "brightness_flicker": float(np.std(brightness_values)),
+        "quality_range": int(max(quality_values) - min(quality_values)),
+        "avg_motion": float(np.mean(motion_scores)) if motion_scores else 0.0,
+        "findings": findings,
+    }
+
+
 def show_hero(kicker, title, subtitle):
     st.markdown(
         f'<div class="hero"><div class="hero-kicker">{kicker}</div>'
@@ -346,13 +417,13 @@ elif page == "Photo Analysis":
 
 # ---------- Video Analysis ----------
 elif page == "Video Analysis":
-    show_hero("VIDEO INSPECTION", "Video Analysis", "Inspect sampled frames and compare basic visual-quality indicators.")
+    show_hero("ADVANCED VIDEO INSPECTION", "Video Analysis", "Inspect sampled frames for quality, clipping, noise, motion and temporal consistency.")
     uploaded_video = st.file_uploader("Upload a video", type=["mp4", "mov", "avi"], key="video_upload")
     if uploaded_video:
         st.video(uploaded_video)
         if st.button("Analyze Video", key="analyze_video"):
             video_path = None
-            results = []
+            cap = None
             try:
                 with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_file:
                     temp_file.write(uploaded_video.getbuffer())
@@ -368,29 +439,35 @@ elif page == "Video Analysis":
                     sample_indices = np.linspace(
                         0, frame_count - 1, num=min(10, frame_count), dtype=int
                     )
-                    for frame_index in sample_indices:
-                        cap.set(cv2.CAP_PROP_POS_FRAMES, int(frame_index))
-                        ret, frame = cap.read()
-                        if not ret:
-                            continue
-                        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                        frame_image = Image.fromarray(rgb_frame)
-                        brightness, contrast, sharpness, issues = analyze_image(frame_image)
-                        results.append({
-                            "Frame": int(frame_index),
-                            "Brightness": round(brightness, 2),
-                            "Contrast": round(contrast, 2),
-                            "Sharpness": round(sharpness, 2),
-                            "Issues": ", ".join(issues) if issues else "No basic issue",
-                        })
+                    report = analyze_video_frames(cap, frame_count, fps, sample_indices)
                     st.subheader("Video Overview")
-                    v1, v2, v3 = st.columns(3)
+                    v1, v2, v3, v4 = st.columns(4)
                     v1.metric("Total Frames", f"{frame_count:,}")
                     v2.metric("FPS", f"{fps:.2f}" if fps and fps > 0 else "Unknown")
-                    v3.metric("Frames Analyzed", len(results))
+                    v3.metric("Duration", f"{report['duration']:.2f}s" if report and report["duration"] is not None else "Unknown")
+                    v4.metric("Frames Analyzed", len(report["rows"]) if report else 0)
+
                     st.subheader("Video Analysis Report")
-                    if results:
-                        df = pd.DataFrame(results)
+                    if report:
+                        q1, q2, q3, q4 = st.columns(4)
+                        q1.metric("Average Quality", f"{report['avg_quality']}/100")
+                        q2.metric("Brightness Flicker", f"{report['brightness_flicker']:.2f}")
+                        q3.metric("Average Motion", f"{report['avg_motion']:.2f}")
+                        q4.metric("Quality Range", f"{report['quality_range']}")
+
+                        d1, d2, d3 = st.columns(3)
+                        d1.metric("Average Brightness", f"{report['avg_brightness']:.2f}")
+                        d2.metric("Average Contrast", f"{report['avg_contrast']:.2f}")
+                        d3.metric("Average Sharpness", f"{report['avg_sharpness']:.2f}")
+
+                        st.markdown("### Findings")
+                        if report["findings"]:
+                            for finding in report["findings"]:
+                                st.warning(f"Detected across sampled frames: {finding}")
+                        else:
+                            st.success("No warning was triggered by the current sampled-frame heuristics.")
+
+                        df = pd.DataFrame(report["rows"])
                         st.dataframe(df, use_container_width=True, hide_index=True)
                         st.download_button(
                             "Download report as CSV",
@@ -398,12 +475,14 @@ elif page == "Video Analysis":
                             file_name="video_analysis_report.csv",
                             mime="text/csv",
                         )
+                        st.caption("Thresholds are heuristic indicators and should be validated on a diverse video test set.")
                     else:
                         st.warning("No frames could be analyzed from this video.")
-                    st.info("The current version samples up to 10 frames. It does not yet detect transitions, audio issues or every editing mistake.")
-                cap.release()
+                    st.info("This version analyzes up to 10 representative frames for visual quality and temporal consistency. It does not detect audio issues, scene transitions or every editing mistake.")
             except Exception as exc:
                 st.error(f"Video analysis failed: {exc}")
             finally:
+                if cap is not None:
+                    cap.release()
                 if video_path and os.path.exists(video_path):
                     os.remove(video_path)

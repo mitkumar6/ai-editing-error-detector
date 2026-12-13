@@ -102,9 +102,12 @@ SMTP_PORT = 465
 SMTP_USERNAME = "your-email@gmail.com"
 SMTP_PASSWORD = "your-gmail-app-password"
 SMTP_FROM = "your-email@gmail.com"
+ADMIN_EMAIL = "your-email@gmail.com"
 ```
 
 For Gmail, enable two-step verification and create an App Password. Never commit the real password or secrets file.
+
+The demo accounts are stored in a local SQLite database for this app instance. This is suitable for a demo but not production authentication or durable multi-instance storage.
 
 ## Supported media
 

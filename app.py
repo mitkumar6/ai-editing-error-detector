@@ -9,8 +9,10 @@ import hashlib
 import secrets
 import smtplib
 import time
+import sqlite3
 from email.message import EmailMessage
 from streamlit.errors import StreamlitSecretNotFoundError
+from pathlib import Path
 
 # ---------- AUTHENTICATION ----------
 st.set_page_config(
@@ -24,13 +26,75 @@ if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "auth_page" not in st.session_state:
     st.session_state.auth_page = "Login"
-if "demo_users" not in st.session_state:
-    st.session_state.demo_users = {
-        "admin": {
-            "email": "admin@example.com",
-            "password_hash": hashlib.sha256("admin123".encode()).hexdigest(),
-        }
+ACCOUNT_DB = Path(__file__).resolve().with_name("demo_accounts.db")
+
+
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+def get_secret(name, default=None):
+    try:
+        return st.secrets.get(name, default)
+    except StreamlitSecretNotFoundError:
+        return default
+
+
+def initialize_demo_users():
+    with sqlite3.connect(ACCOUNT_DB) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS demo_users (
+                username TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                password_hash TEXT NOT NULL
+            )
+            """
+        )
+        admin_email = get_secret("ADMIN_EMAIL", "admin@example.com").strip().lower()
+        connection.execute(
+            """
+            INSERT INTO demo_users (username, email, password_hash)
+            VALUES (?, ?, ?)
+            ON CONFLICT(username) DO UPDATE SET email = excluded.email
+            """,
+            ("admin", admin_email, hash_password("admin123")),
+        )
+
+
+def load_demo_users():
+    with sqlite3.connect(ACCOUNT_DB) as connection:
+        rows = connection.execute(
+            "SELECT username, email, password_hash FROM demo_users"
+        ).fetchall()
+    return {
+        username: {"email": email, "password_hash": password_hash}
+        for username, email, password_hash in rows
     }
+
+
+def save_demo_user(username, email, password_hash):
+    with sqlite3.connect(ACCOUNT_DB) as connection:
+        connection.execute(
+            """
+            INSERT INTO demo_users (username, email, password_hash)
+            VALUES (?, ?, ?)
+            """,
+            (username, email, password_hash),
+        )
+
+
+def update_demo_password(username, password_hash):
+    with sqlite3.connect(ACCOUNT_DB) as connection:
+        connection.execute(
+            "UPDATE demo_users SET password_hash = ? WHERE username = ?",
+            (password_hash, username),
+        )
+
+
+initialize_demo_users()
+if "demo_users" not in st.session_state:
+    st.session_state.demo_users = load_demo_users()
 if "password_reset" not in st.session_state:
     st.session_state.password_reset = {
         "username": None,
@@ -39,9 +103,6 @@ if "password_reset" not in st.session_state:
         "attempts": 0,
         "sent_at": 0,
     }
-
-def hash_password(password):
-    return hashlib.sha256(password.encode()).hexdigest()
 
 def find_user(identifier):
     normalized = identifier.strip().lower()
@@ -54,14 +115,11 @@ def find_user(identifier):
 
 
 def send_otp_email(recipient, otp):
-    try:
-        smtp_host = st.secrets.get("SMTP_HOST")
-        smtp_port = int(st.secrets.get("SMTP_PORT", 587))
-        smtp_username = st.secrets.get("SMTP_USERNAME")
-        smtp_password = st.secrets.get("SMTP_PASSWORD")
-        sender = st.secrets.get("SMTP_FROM", smtp_username)
-    except StreamlitSecretNotFoundError as exc:
-        raise RuntimeError("Email service is not configured. Add SMTP settings to Streamlit secrets.") from exc
+    smtp_host = get_secret("SMTP_HOST")
+    smtp_port = int(get_secret("SMTP_PORT", 465))
+    smtp_username = get_secret("SMTP_USERNAME")
+    smtp_password = get_secret("SMTP_PASSWORD")
+    sender = get_secret("SMTP_FROM", smtp_username)
 
     if not all((smtp_host, smtp_username, smtp_password, sender)):
         raise RuntimeError("Email service is not configured. Add SMTP settings to Streamlit secrets.")
@@ -157,9 +215,11 @@ def register_page():
         elif password != confirm_password:
             st.error("Passwords do not match.")
         else:
+            password_hash = hash_password(password)
+            save_demo_user(username.lower(), email, password_hash)
             st.session_state.demo_users[username.lower()] = {
                 "email": email,
-                "password_hash": hash_password(password),
+                "password_hash": password_hash,
             }
             st.session_state.auth_page = "Login"
             st.success("Account created. You can now log in.")
@@ -230,7 +290,9 @@ def forgot_password_page():
             elif new_password != confirm_password:
                 st.error("Passwords do not match.")
             else:
-                st.session_state.demo_users[username]["password_hash"] = hash_password(new_password)
+                password_hash = hash_password(new_password)
+                update_demo_password(username, password_hash)
+                st.session_state.demo_users[username]["password_hash"] = password_hash
                 st.session_state.password_reset = {
                     "username": None,
                     "otp_hash": None,

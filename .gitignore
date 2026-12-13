@@ -2,4 +2,6 @@
 __pycache__/
 *.py[cod]
 .streamlit/
+demo_accounts.db
+*.db-journal
 .DS_Store

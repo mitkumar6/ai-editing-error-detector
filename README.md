@@ -1,13 +1,70 @@
 # AI Editing Error Detector
 
-A Streamlit application for reviewing common photo and sampled video-frame quality issues.
+A rule-based Streamlit application for reviewing common photo and sampled video-frame quality issues.
+
+## Project links
+
+- Live MVP: https://ai-editing-error-detector.streamlit.app/
+- Source repository: https://github.com/mitkumar6/ai-editing-error-detector
+
+## Problem statement
+
+Photographs and videos can contain exposure, contrast, sharpness, clipping, color balance, and noise issues that are difficult to review consistently. This project provides a simple visual inspection dashboard that reports explainable measurements for uploaded media.
+
+## Solution
+
+The application accepts image and video uploads, performs local computer-vision analysis, presents results in a dashboard, and exports measurement reports as CSV files.
 
 ## Features
 
-- Demo login screen
-- Photo analysis for brightness, contrast, sharpness, clipping, color cast, edge detail, and noise
-- Video analysis using up to 10 evenly sampled frames
-- CSV export for photo and video reports
+- Demo login with session-based navigation
+- Dashboard for selecting photo or video analysis
+- Photo support for JPG, JPEG, and PNG uploads
+- Photo metrics for brightness, contrast, sharpness, clipping, edge density, noise, RGB balance, and a heuristic quality indicator
+- RGB intensity histogram visualization
+- Rule-triggered findings and recommended inspection actions
+- Video support for MP4, MOV, and AVI uploads
+- Even sampling of up to 10 frames from a video
+- Frame-level brightness, contrast, sharpness, and issue reporting
+- CSV download for photo and video reports
+
+## Technology stack
+
+- Python
+- Streamlit
+- OpenCV
+- NumPy
+- Pillow
+- pandas
+
+## System workflow
+
+1. The user signs in through the demo login screen.
+2. The user selects photo or video analysis.
+3. Media is uploaded through Streamlit's file uploader.
+4. Pillow or OpenCV converts the media into a format suitable for analysis.
+5. Shared analysis helpers calculate brightness, contrast, sharpness, and additional photo measurements.
+6. The application displays metrics, charts, findings, and recommendations.
+7. The user downloads a CSV report when required.
+
+## Photo analysis
+
+`analyze_photo_advanced()` measures:
+
+- Mean grayscale brightness
+- Standard-deviation contrast
+- Laplacian variance sharpness
+- Near-black and near-white pixel percentages
+- Canny edge density
+- High-frequency noise estimate
+- RGB channel means and color cast
+- A heuristic quality indicator from 0 to 100
+
+## Video analysis
+
+The video view stores the upload temporarily, creates a `cv2.VideoCapture`, calculates evenly spaced frame indices, and analyzes up to 10 frames. The capture is released and the temporary file is removed after processing.
+
+Frame measurements reuse `analyze_image()`, which reports brightness, contrast, sharpness, and simple threshold-based warnings.
 
 ## Run locally
 
@@ -15,15 +72,30 @@ A Streamlit application for reviewing common photo and sampled video-frame quali
 .\.venv\Scripts\streamlit.exe run app.py
 ```
 
+Other environments can install dependencies and run:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
 ## Deployment
 
-Deploy `app.py` to Streamlit Community Cloud using this repository and `requirements.txt`.
+The live MVP is deployed on Streamlit Community Cloud using `app.py` as the main file and `requirements.txt` for dependencies.
 
 Demo credentials:
 
 - Username: `admin`
 - Password: `admin123`
 
+## Supported media
+
+- Photos: JPG, JPEG, PNG
+- Videos: MP4, MOV, AVI
+- Maximum video samples: 10 frames
+
 ## Important limitation
 
-The results are explainable, heuristic/rule-based image measurements. They are not definitive AI judgments or proof that media was edited or manipulated.
+The results are explainable, heuristic/rule-based image measurements. They are not definitive AI judgments, and they do not prove that media was edited or manipulated.
+
+The current implementation does not analyze audio, transitions, object consistency, metadata manipulation, or all possible editing errors.

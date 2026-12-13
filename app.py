@@ -5,37 +5,155 @@ from PIL import Image
 import tempfile
 import os
 import pandas as pd
+import hashlib
 
-# ---------- LOGIN SYSTEM ----------
+# ---------- AUTHENTICATION ----------
+st.set_page_config(
+    page_title="AI Editing Error Detector",
+    page_icon="🎬",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
+if "auth_page" not in st.session_state:
+    st.session_state.auth_page = "Login"
+if "demo_users" not in st.session_state:
+    st.session_state.demo_users = {
+        "admin": {
+            "email": "admin@example.com",
+            "password_hash": hashlib.sha256("admin123".encode()).hexdigest(),
+        }
+    }
+
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def find_user(identifier):
+    normalized = identifier.strip().lower()
+    if normalized in st.session_state.demo_users:
+        return normalized
+    for username, details in st.session_state.demo_users.items():
+        if details["email"].lower() == normalized:
+            return username
+    return None
+
+def show_auth_header(title, subtitle):
+    st.markdown(
+        f"""
+        <div style="max-width:480px;margin:0 auto;padding:24px 0 8px;text-align:center;">
+            <h2 style="color:#f6f9ff !important;">{title}</h2>
+            <p style="color:#cbd5e1;">{subtitle}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+def auth_navigation():
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        if st.button("Log In", use_container_width=True):
+            st.session_state.auth_page = "Login"
+            st.rerun()
+    with col2:
+        if st.button("Register", use_container_width=True):
+            st.session_state.auth_page = "Register"
+            st.rerun()
+    with col3:
+        if st.button("Forgot Password", use_container_width=True):
+            st.session_state.auth_page = "Forgot Password"
+            st.rerun()
 
 def login_page():
-    st.markdown("""
-    <h2 style="text-align:center;color:white;">
-        Welcome Back
-    </h2>
-    <p style="text-align:center; color:#cbd5e1;">
-        Please sign in to your account
-    </p>
-    """, unsafe_allow_html=True)
-
-    with st.form("login_form"):
-        username = st.text_input("Email or Username")
+    show_auth_header("Welcome Back", "Please sign in to your account")
+    with st.form("login_form", clear_on_submit=False):
+        identifier = st.text_input("Email or Username")
         password = st.text_input("Password", type="password")
-        remember = st.checkbox("Remember me")
-        submit = st.form_submit_button("Log In")
+        submitted = st.form_submit_button("Log In", use_container_width=True)
 
-        if submit:
-            if username == "admin" and password == "admin123":
+    if submitted:
+        username = find_user(identifier)
+        if username and hash_password(password) == st.session_state.demo_users[username]["password_hash"]:
+            st.session_state.logged_in = True
+            st.rerun()
+        st.error("Invalid username/email or password")
 
-                st.session_state.logged_in = True
-                st.rerun()
-            else:
-                st.error("Invalid username or password")
+    auth_navigation()
+
+def register_page():
+    show_auth_header("Create an Account", "Register for this demo workspace")
+    with st.form("register_form", clear_on_submit=True):
+        username = st.text_input("Username")
+        email = st.text_input("Email")
+        password = st.text_input("Password", type="password")
+        confirm_password = st.text_input("Confirm Password", type="password")
+        submitted = st.form_submit_button("Create Account", use_container_width=True)
+
+    if submitted:
+        username = username.strip()
+        email = email.strip().lower()
+        username_exists = username.lower() in st.session_state.demo_users
+        email_exists = any(
+            details["email"].lower() == email
+            for details in st.session_state.demo_users.values()
+        )
+
+        if not username or not email or not password or not confirm_password:
+            st.error("Please complete every field.")
+        elif len(username) < 3:
+            st.error("Username must contain at least 3 characters.")
+        elif "@" not in email or "." not in email:
+            st.error("Please enter a valid email address.")
+        elif username_exists or email_exists:
+            st.error("That username or email is already registered.")
+        elif len(password) < 6:
+            st.error("Password must contain at least 6 characters.")
+        elif password != confirm_password:
+            st.error("Passwords do not match.")
+        else:
+            st.session_state.demo_users[username.lower()] = {
+                "email": email,
+                "password_hash": hash_password(password),
+            }
+            st.session_state.auth_page = "Login"
+            st.success("Account created. You can now log in.")
+            st.rerun()
+
+    auth_navigation()
+
+def forgot_password_page():
+    show_auth_header("Reset Your Password", "Use your registered username or email")
+    with st.form("forgot_password_form", clear_on_submit=True):
+        identifier = st.text_input("Email or Username")
+        new_password = st.text_input("New Password", type="password")
+        confirm_password = st.text_input("Confirm New Password", type="password")
+        submitted = st.form_submit_button("Reset Password", use_container_width=True)
+
+    if submitted:
+        username = find_user(identifier)
+        if username is None:
+            st.error("No account was found for that username or email.")
+        elif len(new_password) < 6:
+            st.error("Password must contain at least 6 characters.")
+        elif new_password != confirm_password:
+            st.error("Passwords do not match.")
+        else:
+            st.session_state.demo_users[username]["password_hash"] = hash_password(new_password)
+            st.session_state.auth_page = "Login"
+            st.success("Password reset successfully. You can now log in.")
+            st.rerun()
+
+    auth_navigation()
 
 if not st.session_state.logged_in:
-    login_page()
+    st.caption("Demo authentication only - accounts are stored for this browser session.")
+    if st.session_state.auth_page == "Register":
+        register_page()
+    elif st.session_state.auth_page == "Forgot Password":
+        forgot_password_page()
+    else:
+        login_page()
     st.stop()
 
 option = st.sidebar.selectbox(
@@ -46,13 +164,6 @@ option = st.sidebar.selectbox(
 if st.sidebar.button("Logout"):
     st.session_state.logged_in = False
     st.rerun()
-
-st.set_page_config(
-    page_title="AI Editing Error Detector",
-    page_icon="🎬",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
 
 # ---------- Professional Option 3: colorful card-based dashboard ----------
 st.markdown(

@@ -17,7 +17,7 @@ The application accepts image and video uploads, performs local computer-vision 
 
 ## Features
 
-- Demo login with session-based navigation
+- Demo login, registration, and password reset with session-based accounts
 - Dashboard for selecting photo or video analysis
 - Photo support for JPG, JPEG, and PNG uploads
 - Photo metrics for brightness, contrast, sharpness, clipping, edge density, noise, RGB balance, and a heuristic quality indicator
@@ -41,7 +41,7 @@ The application accepts image and video uploads, performs local computer-vision 
 
 ## System workflow
 
-1. The user signs in through the demo login screen.
+1. The user signs in, registers, or resets a demo password through the authentication screens.
 2. The user selects photo or video analysis.
 3. Media is uploaded through Streamlit's file uploader.
 4. Pillow or OpenCV converts the media into a format suitable for analysis.
@@ -89,6 +89,8 @@ Demo credentials:
 
 - Username: `admin`
 - Password: `admin123`
+
+Registration and password resets are stored only in the current Streamlit session. They are not persistent accounts and should not be treated as production authentication.
 
 ## Supported media
 

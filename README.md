@@ -92,6 +92,20 @@ Demo credentials:
 
 Registration and password resets are stored only in the current Streamlit session. They are not persistent accounts and should not be treated as production authentication.
 
+### Email OTP configuration
+
+Forgot Password sends a six-digit OTP to the registered email address. Configure an SMTP account in Streamlit secrets:
+
+```toml
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = 587
+SMTP_USERNAME = "your-email@gmail.com"
+SMTP_PASSWORD = "your-gmail-app-password"
+SMTP_FROM = "your-email@gmail.com"
+```
+
+For Gmail, enable two-step verification and create an App Password. Never commit the real password or secrets file.
+
 ## Supported media
 
 - Photos: JPG, JPEG, PNG

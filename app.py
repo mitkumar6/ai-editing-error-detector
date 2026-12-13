@@ -6,6 +6,11 @@ import tempfile
 import os
 import pandas as pd
 import hashlib
+import secrets
+import smtplib
+import time
+from email.message import EmailMessage
+from streamlit.errors import StreamlitSecretNotFoundError
 
 # ---------- AUTHENTICATION ----------
 st.set_page_config(
@@ -26,6 +31,14 @@ if "demo_users" not in st.session_state:
             "password_hash": hashlib.sha256("admin123".encode()).hexdigest(),
         }
     }
+if "password_reset" not in st.session_state:
+    st.session_state.password_reset = {
+        "username": None,
+        "otp_hash": None,
+        "expires_at": 0,
+        "attempts": 0,
+        "sent_at": 0,
+    }
 
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
@@ -38,6 +51,36 @@ def find_user(identifier):
         if details["email"].lower() == normalized:
             return username
     return None
+
+
+def send_otp_email(recipient, otp):
+    try:
+        smtp_host = st.secrets.get("SMTP_HOST")
+        smtp_port = int(st.secrets.get("SMTP_PORT", 587))
+        smtp_username = st.secrets.get("SMTP_USERNAME")
+        smtp_password = st.secrets.get("SMTP_PASSWORD")
+        sender = st.secrets.get("SMTP_FROM", smtp_username)
+    except StreamlitSecretNotFoundError as exc:
+        raise RuntimeError("Email service is not configured. Add SMTP settings to Streamlit secrets.") from exc
+
+    if not all((smtp_host, smtp_username, smtp_password, sender)):
+        raise RuntimeError("Email service is not configured. Add SMTP settings to Streamlit secrets.")
+
+    message = EmailMessage()
+    message["Subject"] = "AI Editing Error Detector - Password Reset OTP"
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(
+        "Your password reset OTP is "
+        f"{otp}.\n\nThis code expires in 10 minutes. "
+        "Do not share it with anyone."
+    )
+
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+        server.starttls()
+        server.login(smtp_username, smtp_password)
+        server.send_message(message)
+
 
 def show_auth_header(title, subtitle):
     st.markdown(
@@ -123,25 +166,88 @@ def register_page():
     auth_navigation()
 
 def forgot_password_page():
-    show_auth_header("Reset Your Password", "Use your registered username or email")
-    with st.form("forgot_password_form", clear_on_submit=True):
-        identifier = st.text_input("Email or Username")
-        new_password = st.text_input("New Password", type="password")
-        confirm_password = st.text_input("Confirm New Password", type="password")
-        submitted = st.form_submit_button("Reset Password", use_container_width=True)
+    show_auth_header("Reset Your Password", "Verify your registered email with a one-time OTP")
+    reset = st.session_state.password_reset
 
-    if submitted:
-        username = find_user(identifier)
-        if username is None:
-            st.error("No account was found for that username or email.")
-        elif len(new_password) < 6:
-            st.error("Password must contain at least 6 characters.")
-        elif new_password != confirm_password:
-            st.error("Passwords do not match.")
-        else:
-            st.session_state.demo_users[username]["password_hash"] = hash_password(new_password)
-            st.session_state.auth_page = "Login"
-            st.success("Password reset successfully. You can now log in.")
+    if reset["username"] is None:
+        with st.form("request_otp_form", clear_on_submit=True):
+            identifier = st.text_input("Email or Username")
+            submitted = st.form_submit_button("Send OTP", use_container_width=True)
+
+        if submitted:
+            username = find_user(identifier)
+            if username is None:
+                st.error("No account was found for that username or email.")
+            elif time.time() - reset["sent_at"] < 60:
+                st.error("Please wait before requesting another OTP.")
+            else:
+                otp = f"{secrets.randbelow(1_000_000):06d}"
+                try:
+                    send_otp_email(st.session_state.demo_users[username]["email"], otp)
+                except (smtplib.SMTPException, OSError, RuntimeError) as exc:
+                    st.error(f"Could not send the OTP email: {exc}")
+                else:
+                    st.session_state.password_reset = {
+                        "username": username,
+                        "otp_hash": hash_password(otp),
+                        "expires_at": time.time() + 600,
+                        "attempts": 0,
+                        "sent_at": time.time(),
+                    }
+                    st.success("OTP sent to your registered email address.")
+                    st.rerun()
+    else:
+        username = reset["username"]
+        email = st.session_state.demo_users[username]["email"]
+        st.info(f"OTP sent to {email[:2]}***@{email.split('@')[-1]}")
+
+        with st.form("verify_otp_form", clear_on_submit=False):
+            otp = st.text_input("6-digit OTP", max_chars=6)
+            new_password = st.text_input("New Password", type="password")
+            confirm_password = st.text_input("Confirm New Password", type="password")
+            submitted = st.form_submit_button("Verify and Reset", use_container_width=True)
+
+        if submitted:
+            if time.time() > reset["expires_at"]:
+                st.session_state.password_reset = {
+                    "username": None,
+                    "otp_hash": None,
+                    "expires_at": 0,
+                    "attempts": 0,
+                    "sent_at": reset["sent_at"],
+                }
+                st.error("The OTP expired. Request a new one.")
+                st.rerun()
+            elif reset["attempts"] >= 5:
+                st.error("Too many incorrect attempts. Request a new OTP.")
+            elif not otp.isdigit() or hash_password(otp) != reset["otp_hash"]:
+                st.session_state.password_reset["attempts"] += 1
+                st.error("Invalid OTP.")
+            elif len(new_password) < 6:
+                st.error("Password must contain at least 6 characters.")
+            elif new_password != confirm_password:
+                st.error("Passwords do not match.")
+            else:
+                st.session_state.demo_users[username]["password_hash"] = hash_password(new_password)
+                st.session_state.password_reset = {
+                    "username": None,
+                    "otp_hash": None,
+                    "expires_at": 0,
+                    "attempts": 0,
+                    "sent_at": 0,
+                }
+                st.session_state.auth_page = "Login"
+                st.success("Password reset successfully. You can now log in.")
+                st.rerun()
+
+        if st.button("Request a new OTP"):
+            st.session_state.password_reset = {
+                "username": None,
+                "otp_hash": None,
+                "expires_at": 0,
+                "attempts": 0,
+                "sent_at": reset["sent_at"],
+            }
             st.rerun()
 
     auth_navigation()

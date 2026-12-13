@@ -109,6 +109,16 @@ For Gmail, enable two-step verification and create an App Password. Never commit
 
 The demo accounts are stored in a local SQLite database for this app instance. This is suitable for a demo but not production authentication or durable multi-instance storage.
 
+If the deployment host blocks SMTP, configure Resend:
+
+```toml
+RESEND_API_KEY = "re_your_api_key"
+EMAIL_FROM = "AI Editing Error Detector <onboarding@resend.dev>"
+ADMIN_EMAIL = "your-email@gmail.com"
+```
+
+The Resend onboarding sender can send to the account owner's verified email. For unrestricted recipients, verify a domain in Resend.
+
 ## Supported media
 
 - Photos: JPG, JPEG, PNG

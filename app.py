@@ -10,6 +10,9 @@ import secrets
 import smtplib
 import time
 import sqlite3
+import json
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from email.message import EmailMessage
 from streamlit.errors import StreamlitSecretNotFoundError
 from pathlib import Path
@@ -115,6 +118,35 @@ def find_user(identifier):
 
 
 def send_otp_email(recipient, otp):
+    resend_api_key = get_secret("RESEND_API_KEY")
+    if resend_api_key:
+        sender = get_secret(
+            "EMAIL_FROM",
+            "AI Editing Error Detector <onboarding@resend.dev>",
+        )
+        payload = json.dumps({
+            "from": sender,
+            "to": [recipient],
+            "subject": "AI Editing Error Detector - Password Reset OTP",
+            "text": (
+                f"Your password reset OTP is {otp}.\n\n"
+                "This code expires in 10 minutes. Do not share it with anyone."
+            ),
+        }).encode()
+        request = Request(
+            "https://api.resend.com/emails",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {resend_api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urlopen(request, timeout=15) as response:
+            if response.status >= 400:
+                raise RuntimeError("Email provider rejected the OTP request.")
+        return
+
     smtp_host = get_secret("SMTP_HOST")
     smtp_port = int(get_secret("SMTP_PORT", 465))
     smtp_username = get_secret("SMTP_USERNAME")
@@ -246,7 +278,7 @@ def forgot_password_page():
                 otp = f"{secrets.randbelow(1_000_000):06d}"
                 try:
                     send_otp_email(st.session_state.demo_users[username]["email"], otp)
-                except (smtplib.SMTPException, OSError, RuntimeError) as exc:
+                except (smtplib.SMTPException, HTTPError, OSError, RuntimeError) as exc:
                     st.error(f"Could not send the OTP email: {exc}")
                 else:
                     st.session_state.password_reset = {

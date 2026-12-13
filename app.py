@@ -76,8 +76,10 @@ def send_otp_email(recipient, otp):
         "Do not share it with anyone."
     )
 
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-        server.starttls()
+    server_class = smtplib.SMTP_SSL if smtp_port == 465 else smtplib.SMTP
+    with server_class(smtp_host, smtp_port, timeout=15) as server:
+        if smtp_port != 465:
+            server.starttls()
         server.login(smtp_username, smtp_password)
         server.send_message(message)
 

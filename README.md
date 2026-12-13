@@ -98,7 +98,7 @@ Forgot Password sends a six-digit OTP to the registered email address. Configure
 
 ```toml
 SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = 587
+SMTP_PORT = 465
 SMTP_USERNAME = "your-email@gmail.com"
 SMTP_PASSWORD = "your-gmail-app-password"
 SMTP_FROM = "your-email@gmail.com"

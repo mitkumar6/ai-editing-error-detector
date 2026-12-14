@@ -16,9 +16,10 @@ st.set_page_config(
     page_title="AI Editing Error Detector",
     page_icon="🎬",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 initialize_auth()
+apply_theme()
 
 if not st.session_state.logged_in:
     st.caption(
@@ -69,9 +70,6 @@ if st.sidebar.button("Logout"):
         "sent_at": 0,
     }
     st.rerun()
-
-apply_theme()
-
 
 def set_page(target):
     if target in {"Photo Editor", "Video Editor"}:
